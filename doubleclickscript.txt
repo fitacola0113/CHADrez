@@ -1,0 +1,16 @@
+Private Sub Worksheet_BeforeDoubleClick(ByVal Target As Range, Cancel As Boolean)
+    If Target.CountLarge > 1 Then Exit Sub
+    
+    Dim v As String: v = CStr(Target.Value & "")
+    
+    ' ROQUE → Double-click no Rei
+    If v = ChrW(&H2654) Or v = ChrW(&H265A) Then
+        TentarRoque Target
+        Cancel = True
+        Exit Sub
+    End If
+    
+    ' Movimento normal
+    MovePieceFromCell Target
+    Cancel = True
+End Sub

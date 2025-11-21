@@ -1,0 +1,292 @@
+colocar num module(não copiar isto)
+
+
+
+
+Option Explicit
+
+' ============================================================
+'   IDENTIFICAÇÃO DE PEÇAS
+' ============================================================
+
+Function IsWhitePiece(v As Variant) As Boolean
+    If Len(Trim(CStr(v))) = 0 Then Exit Function
+    Dim code As Long: code = AscW(CStr(v))
+    IsWhitePiece = (code >= &H2654 And code <= &H2659)
+End Function
+
+Function IsBlackPiece(v As Variant) As Boolean
+    If Len(Trim(CStr(v))) = 0 Then Exit Function
+    Dim code As Long: code = AscW(CStr(v))
+    IsBlackPiece = (code >= &H265A And code <= &H265F)
+End Function
+
+Function IsOpponentPiece(srcVal As Variant, dstVal As Variant) As Boolean
+    If Len(Trim(CStr(dstVal))) = 0 Then IsOpponentPiece = False: Exit Function
+    If IsWhitePiece(srcVal) Then
+        IsOpponentPiece = IsBlackPiece(dstVal)
+    Else
+        IsOpponentPiece = IsWhitePiece(dstVal)
+    End If
+End Function
+
+
+' ============================================================
+'   VERIFICAÇÃO DE CAMINHO ENTRE ORIGEM E DESTINO
+' ============================================================
+
+Function IsPathBlocked(currentCell As Range, destCell As Range) As Boolean
+    Dim rowDiff As Long, colDiff As Long
+    rowDiff = destCell.Row - currentCell.Row
+    colDiff = destCell.Column - currentCell.Column
+    
+    Dim stepRow As Long, stepCol As Long
+    If rowDiff = 0 Then stepRow = 0 Else stepRow = Sgn(rowDiff)
+    If colDiff = 0 Then stepCol = 0 Else stepCol = Sgn(colDiff)
+    
+    If Not (rowDiff = 0 Or colDiff = 0 Or Abs(rowDiff) = Abs(colDiff)) Then
+        IsPathBlocked = True
+        Exit Function
+    End If
+    
+    Dim r As Long, c As Long
+    r = currentCell.Row + stepRow
+    c = currentCell.Column + stepCol
+    
+    Do While Not (r = destCell.Row And c = destCell.Column)
+        If Len(Trim(CStr(currentCell.Worksheet.Cells(r, c).Value))) > 0 Then
+            IsPathBlocked = True
+            Exit Function
+        End If
+        r = r + stepRow
+        c = c + stepCol
+    Loop
+    
+    IsPathBlocked = False
+End Function
+
+
+' ============================================================
+'   MOVIMENTO DAS PEÇAS
+' ============================================================
+
+' ---------- PEÃO ----------
+Function CanMovePawn(currentCell As Range, destCell As Range) As Boolean
+    Dim cur As String: cur = CStr(currentCell.Value)
+    Dim dst As String: dst = CStr(destCell.Value)
+    Dim rowDiff As Long: rowDiff = destCell.Row - currentCell.Row
+    Dim colDiff As Long: colDiff = destCell.Column - currentCell.Column
+    
+    ' Peão branco (?)
+    If AscW(cur) = &H2659 Then
+        If rowDiff = -1 And colDiff = 0 And Len(Trim(dst)) = 0 Then
+            CanMovePawn = True: Exit Function
+        End If
+        If currentCell.Row = 7 And rowDiff = -2 And colDiff = 0 Then
+            If Len(Trim(dst)) = 0 And Len(Trim(currentCell.Worksheet.Cells(currentCell.Row - 1, currentCell.Column).Value)) = 0 Then
+                CanMovePawn = True: Exit Function
+            End If
+        End If
+        If rowDiff = -1 And Abs(colDiff) = 1 And IsBlackPiece(dst) Then
+            CanMovePawn = True: Exit Function
+        End If
+    End If
+    
+    ' Peão preto (?)
+    If AscW(cur) = &H265F Then
+        If rowDiff = 1 And colDiff = 0 And Len(Trim(dst)) = 0 Then
+            CanMovePawn = True: Exit Function
+        End If
+        If currentCell.Row = 2 And rowDiff = 2 And colDiff = 0 Then
+            If Len(Trim(dst)) = 0 And Len(Trim(currentCell.Worksheet.Cells(currentCell.Row + 1, currentCell.Column).Value)) = 0 Then
+                CanMovePawn = True: Exit Function
+            End If
+        End If
+        If rowDiff = 1 And Abs(colDiff) = 1 And IsWhitePiece(dst) Then
+            CanMovePawn = True: Exit Function
+        End If
+    End If
+    
+    CanMovePawn = False
+End Function
+
+
+' ---------- TORRE ----------
+Function CanMoveRook(currentCell As Range, destCell As Range) As Boolean
+    If currentCell.Row <> destCell.Row And currentCell.Column <> destCell.Column Then Exit Function
+    If IsPathBlocked(currentCell, destCell) Then Exit Function
+    CanMoveRook = True
+End Function
+
+
+' ---------- BISPO ----------
+Function CanMoveBishop(currentCell As Range, destCell As Range) As Boolean
+    If Abs(destCell.Row - currentCell.Row) <> Abs(destCell.Column - currentCell.Column) Then Exit Function
+    If IsPathBlocked(currentCell, destCell) Then Exit Function
+    CanMoveBishop = True
+End Function
+
+
+' ---------- RAINHA ----------
+Function CanMoveQueen(currentCell As Range, destCell As Range) As Boolean
+    If (currentCell.Row = destCell.Row Or currentCell.Column = destCell.Column) _
+       Or (Abs(destCell.Row - currentCell.Row) = Abs(destCell.Column - currentCell.Column)) Then
+        
+        If Not IsPathBlocked(currentCell, destCell) Then
+            CanMoveQueen = True
+            Exit Function
+        End If
+    End If
+    CanMoveQueen = False
+End Function
+
+
+' ---------- CAVALO ----------
+Function CanMoveKnight(currentCell As Range, destCell As Range) As Boolean
+    Dim r As Long: r = Abs(destCell.Row - currentCell.Row)
+    Dim c As Long: c = Abs(destCell.Column - currentCell.Column)
+    CanMoveKnight = ((r = 2 And c = 1) Or (r = 1 And c = 2))
+End Function
+
+
+' ---------- REI (sem roque aqui) ----------
+Function CanMoveKing(currentCell As Range, destCell As Range) As Boolean
+    If Abs(destCell.Row - currentCell.Row) <= 1 And Abs(destCell.Column - currentCell.Column) <= 1 Then
+        CanMoveKing = True
+    Else
+        CanMoveKing = False
+    End If
+End Function
+
+
+' ============================================================
+'   MOVIMENTO GERAL
+' ============================================================
+
+Sub MovePiece()
+    Dim currentCell As Range, destCell As Range
+    
+    Set currentCell = Application.InputBox("Selecione a peça:", Type:=8)
+    If currentCell Is Nothing Then Exit Sub
+    
+    Set destCell = Application.InputBox("Selecione o destino:", Type:=8)
+    If destCell Is Nothing Then Exit Sub
+    
+    ProcessMove currentCell, destCell
+End Sub
+
+
+Sub MovePieceFromCell(currentCell As Range)
+    Dim destCell As Range
+    If currentCell Is Nothing Then Exit Sub
+    
+    Set destCell = Application.InputBox("Destino:", Type:=8)
+    If destCell Is Nothing Then Exit Sub
+    
+    ProcessMove currentCell, destCell
+End Sub
+
+
+Sub ProcessMove(currentCell As Range, destCell As Range)
+    Dim piece As String: piece = CStr(currentCell.Value)
+    Dim dstVal As String: dstVal = CStr(destCell.Value)
+    Dim allowed As Boolean: allowed = False
+    
+    If Len(Trim(piece)) = 0 Then MsgBox "Nenhuma peça selecionada.": Exit Sub
+    
+    Select Case AscW(piece)
+        Case &H2659, &H265F: allowed = CanMovePawn(currentCell, destCell)
+        Case &H2656, &H265C: allowed = CanMoveRook(currentCell, destCell)
+        Case &H2658, &H265E: allowed = CanMoveKnight(currentCell, destCell)
+        Case &H2657, &H265D: allowed = CanMoveBishop(currentCell, destCell)
+        Case &H2655, &H265B: allowed = CanMoveQueen(currentCell, destCell)
+        Case &H2654, &H265A: allowed = CanMoveKing(currentCell, destCell)
+        Case Else: MsgBox "Peça desconhecida.": Exit Sub
+    End Select
+    
+    If Not allowed Then MsgBox "Movimento inválido!": Exit Sub
+    
+    If Len(Trim(dstVal)) > 0 Then
+        If (IsWhitePiece(piece) And IsWhitePiece(dstVal)) _
+        Or (IsBlackPiece(piece) And IsBlackPiece(dstVal)) Then
+            MsgBox "Não pode capturar a própria peça."
+            Exit Sub
+        End If
+    End If
+    
+    destCell.Value = piece
+    currentCell.Value = ""
+    MsgBox "Movimento concluído."
+End Sub
+
+
+' ============================================================
+'   ROQUE
+' ============================================================
+
+Function LinhaLivre(ws As Worksheet, linha As Long, col1 As Long, col2 As Long) As Boolean
+    Dim c As Long
+    For c = WorksheetFunction.Min(col1, col2) To WorksheetFunction.Max(col1, col2)
+        If c <> col1 And c <> col2 Then
+            If Len(Trim(ws.Cells(linha, c).Value)) > 0 Then
+                LinhaLivre = False
+                Exit Function
+            End If
+        End If
+    Next c
+    LinhaLivre = True
+End Function
+
+
+Sub FazerRoque(King As Range, tipo As String)
+    Dim ws As Worksheet: Set ws = King.Worksheet
+    Dim linha As Long: linha = King.Row
+    
+    If tipo = "pequeno" Then
+        ws.Cells(linha, 7).Value = King.Value
+        ws.Cells(linha, 5).Value = ""
+        ws.Cells(linha, 6).Value = ws.Cells(linha, 8).Value
+        ws.Cells(linha, 8).Value = ""
+        
+    ElseIf tipo = "grande" Then
+        ws.Cells(linha, 3).Value = King.Value
+        ws.Cells(linha, 5).Value = ""
+        ws.Cells(linha, 4).Value = ws.Cells(linha, 1).Value
+        ws.Cells(linha, 1).Value = ""
+    End If
+    
+    MsgBox "Roque realizado com sucesso!"
+End Sub
+
+
+Sub TentarRoque(King As Range)
+    Dim ws As Worksheet: Set ws = King.Worksheet
+    Dim linha As Long: linha = King.Row
+    Dim rei As String: rei = King.Value
+    
+    If rei <> ChrW(&H2654) And rei <> ChrW(&H265A) Then Exit Sub
+    If King.Column <> 5 Then Exit Sub
+    
+    If Not ((rei = ChrW(&H2654) And linha = 8) Or (rei = ChrW(&H265A) And linha = 1)) Then Exit Sub
+    
+    ' Roque pequeno
+    If ws.Cells(linha, 8).Value = IIf(rei = ChrW(&H2654), ChrW(&H2656), ChrW(&H265C)) Then
+        If LinhaLivre(ws, linha, 5, 8) Then
+            If MsgBox("Deseja realizar Roque Pequeno?", vbYesNo) = vbYes Then
+                FazerRoque King, "pequeno"
+                Exit Sub
+            End If
+        End If
+    End If
+    
+    ' Roque grande
+    If ws.Cells(linha, 1).Value = IIf(rei = ChrW(&H2654), ChrW(&H2656), ChrW(&H265C)) Then
+        If LinhaLivre(ws, linha, 5, 1) Then
+            If MsgBox("Deseja realizar Roque Grande?", vbYesNo) = vbYes Then
+                FazerRoque King, "grande"
+                Exit Sub
+            End If
+        End If
+    End If
+End Sub
+
